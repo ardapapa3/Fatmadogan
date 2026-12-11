@@ -14,20 +14,38 @@
 <body>
 <h1>JARVIS</h1>
 <p id="st">Başlatılıyor…</p>
+<p id="dbg" style="font-size:11px;opacity:.5;margin-top:10px"></p>
 <p id="err" class="err">Jarvis sunucusu telefonda açılamadı. Uygulamayı tamamen kapatıp yeniden aç.</p>
 <script>
 // Jarvis sunucusu uygulamanın içinde (Node.js) çalışır; hazır olunca arayüze geçilir. İlk açılışta dosyalar kopyalandığı için 20-40 sn sürebilir.
-const URL_ = 'http://localhost:8787/';
+// "localhost" yerine 127.0.0.1: Capacitor kendi "localhost" adresini yakalar ve gömülü sunucuya istek gitmez.
+const URL_ = 'http://127.0.0.1:8787/';
 const t0 = Date.now();
-async function tick() {
+const $ = id => document.getElementById(id);
+async function nodeDurum() {
   try {
-    await fetch(URL_ + 'api/time', { mode: 'no-cors', cache: 'no-store' });
+    const n = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Nodejs;
+    if (!n) return 'eklenti yok';
+    const r = await Promise.race([n.isReady(), new Promise((_, rj) => setTimeout(() => rj(new Error('zaman aşımı')), 1500))]);
+    return r && r.ready ? 'node hazır' : 'node başlamadı';
+  } catch (e) { return 'node: ' + (e && e.message || e); }
+}
+let hata = '';
+async function tick() {
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), 2000);
+  try {
+    await fetch(URL_ + 'api/time', { mode: 'no-cors', cache: 'no-store', signal: ctl.signal });
+    clearTimeout(to);
     location.replace(URL_);
     return;
-  } catch {}
+  } catch (e) { hata = String(e && e.message || e); }
+  clearTimeout(to);
   const s = Math.round((Date.now() - t0) / 1000);
-  document.getElementById('st').textContent = 'Jarvis hazırlanıyor… ' + s + ' sn' + (s > 8 ? ' (ilk açılış uzun sürer)' : '');
-  if (s > 120) document.getElementById('err').style.display = 'block';
+  const d = await nodeDurum();
+  $('st').textContent = 'Jarvis hazırlanıyor… ' + s + ' sn' + (s > 8 ? ' (ilk açılış uzun sürer)' : '');
+  $('dbg').textContent = d + ' · ' + hata;
+  if (s > 90) $('err').style.display = 'block';
   setTimeout(tick, 1000);
 }
 tick();
