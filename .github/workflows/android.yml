@@ -2,7 +2,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    paths: ['android-app/**', '.github/workflows/android.yml']
+    paths: ['android-app/**', 'server/**', 'web/**', '.github/workflows/android.yml']
 permissions:
   contents: write
 jobs:
@@ -16,11 +16,16 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Accept Android licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+      - name: Install server and web dependencies
+        run: |
+          npm --prefix server install
+          npm --prefix web install
+          npm --prefix web run build
       - name: Build debug APK
         working-directory: android-app
         run: |
-          npm ci || npm install
-          npx cap sync android
+          npm install
+          npm run sync
           cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
